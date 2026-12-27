@@ -7,8 +7,6 @@ services:
       WINGS_UID: 988
       WINGS_GID: 988
       WINGS_USERNAME: calagopus
-      WINGS_ENROLL_PANEL_URL: 'https://panel.example.com'
-      WINGS_ENROLL_CODE: 'CODE_FROM_PANEL'
     dns:
       - 1.1.1.1
       - 1.0.0.1
