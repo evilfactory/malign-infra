@@ -7,6 +7,9 @@ services:
       WINGS_UID: 988
       WINGS_GID: 988
       WINGS_USERNAME: calagopus
+    labels:
+      caddy: "${WINGS_DOMAIN}"
+      caddy.reverse_proxy: "{{upstreams 8081}}"
     dns:
       - 1.1.1.1
       - 1.0.0.1
