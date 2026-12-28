@@ -23,16 +23,33 @@ services:
     init: true
     environment:
       DISABLE_RULES: ${DISABLE_RULES:-}
+      QUIET_FOR: ${QUIET_FOR:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        printf '%s\n' "$$DISABLE_RULES" \
-          | sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d; /^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
+        RULES=/var/lib/suricata/rules/suricata.rules
+        clean() { sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d'; }
+
+        printf '%s\n' "$$DISABLE_RULES" | clean \
+          | sed -E '/^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
         echo "Rules to disable:"
         cat /tmp/disable.conf
+
+        make_quiet_list() {
+          printf '%s\n' "$$QUIET_FOR" | clean | while read -r ip name; do
+            if echo "$$name" | grep -qE '^[0-9]+$$'; then
+              echo "$$name"
+            else
+              grep -E "^alert .*msg:\"$$name" "$$RULES" | grep -oE '[; ]sid:[0-9]+' | cut -d: -f2
+            fi | sed "s/.*/suppress gen_id 1, sig_id &, track by_src, ip $$ip/"
+          done > /etc/suricata/threshold.config
+          chmod 644 /etc/suricata/threshold.config
+          echo "Quiet rules: $$(wc -l < /etc/suricata/threshold.config)"
+        }
+
         sleep 30
         while true; do
-          if suricata-update --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && suricatasc -c reload-rules; then
+          if suricata-update --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
             suricatasc -c ruleset-stats
             sleep 86400
           else
