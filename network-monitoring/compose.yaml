@@ -17,7 +17,6 @@ services:
       - ${DATA_DIR:-.}/config:/etc/suricata
       - suricata-run:/var/run/suricata
     restart: unless-stopped
-
   rule-updater:
     image: jasonish/suricata:latest
     container_name: rule-updater
@@ -41,7 +40,39 @@ services:
       - suricata-run:/var/run/suricata
     depends_on: [suricata]
     restart: unless-stopped
-
+  log-rotator:
+    image: jasonish/suricata:latest
+    container_name: log-rotator
+    init: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cat > /etc/logrotate-ids.conf <<'EOF'
+        /var/log/suricata/*.json /var/log/suricata/*.log {
+          su root root
+          daily
+          maxsize 1G
+          rotate 7
+          missingok
+          notifempty
+          nocreate
+          compress
+          delaycompress
+          sharedscripts
+          postrotate
+            suricatasc -c reopen-log-files
+          endscript
+        }
+        EOF
+        while true; do
+          logrotate -s /var/log/suricata/.logrotate.state /etc/logrotate-ids.conf
+          sleep 3600
+        done
+    volumes:
+      - ${DATA_DIR:-.}/logs:/var/log/suricata
+      - suricata-run:/var/run/suricata
+    depends_on: [suricata]
+    restart: unless-stopped
   evebox:
     image: jasonish/evebox:latest
     container_name: evebox
