@@ -15,6 +15,30 @@ services:
       - ${DATA_DIR:-.}/logs:/var/log/suricata
       - ${DATA_DIR:-.}/rules:/var/lib/suricata
       - ${DATA_DIR:-.}/config:/etc/suricata
+      - suricata-run:/var/run/suricata
+    restart: unless-stopped
+
+  rule-updater:
+    image: jasonish/suricata:latest
+    container_name: rule-updater
+    init: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sleep 30
+        while true; do
+          if suricata-update && suricatasc -c reload-rules; then
+            sleep 86400
+          else
+            echo "Update failed, retrying in 5 minutes"
+            sleep 300
+          fi
+        done
+    volumes:
+      - ${DATA_DIR:-.}/rules:/var/lib/suricata
+      - ${DATA_DIR:-.}/config:/etc/suricata
+      - suricata-run:/var/run/suricata
+    depends_on: [suricata]
     restart: unless-stopped
 
   evebox:
@@ -28,3 +52,6 @@ services:
       - ${DATA_DIR:-.}/evebox:/var/lib/evebox
     depends_on: [suricata]
     restart: unless-stopped
+
+volumes:
+  suricata-run:
