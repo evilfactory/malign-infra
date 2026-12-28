@@ -10,7 +10,7 @@ services:
       - "-k"
       - "none"
       - "--set"
-      - "vars.address-groups.LOCAL_NET=${LOCAL_NET:?}"
+      - "vars.address-groups.HOME_NET=${HOME_NET:?}"
     volumes:
       - ${DATA_DIR:-.}/logs:/var/log/suricata
       - ${DATA_DIR:-.}/rules:/var/lib/suricata
