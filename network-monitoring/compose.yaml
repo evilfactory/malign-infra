@@ -21,12 +21,18 @@ services:
     image: jasonish/suricata:latest
     container_name: rule-updater
     init: true
+    environment:
+      DISABLE_RULES: ${DISABLE_RULES:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        printf '%s\n' "$$DISABLE_RULES" \
+          | sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d; /^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
+        echo "Rules to disable:"
+        cat /tmp/disable.conf
         sleep 30
         while true; do
-          if suricata-update && chmod 755 /var/lib/suricata/rules && suricatasc -c reload-rules; then
+          if suricata-update --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && suricatasc -c reload-rules; then
             suricatasc -c ruleset-stats
             sleep 86400
           else
