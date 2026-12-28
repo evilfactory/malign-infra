@@ -1,0 +1,30 @@
+services:
+  suricata:
+    image: jasonish/suricata:latest
+    container_name: suricata
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW, SYS_NICE]
+    command:
+      - "-i"
+      - "${MIRROR_IF:?}"
+      - "-k"
+      - "none"
+      - "--set"
+      - "vars.address-groups.LOCAL_NET=${LOCAL_NET:?}"
+    volumes:
+      - ${DATA_DIR:-.}/logs:/var/log/suricata
+      - ${DATA_DIR:-.}/rules:/var/lib/suricata
+      - ${DATA_DIR:-.}/config:/etc/suricata
+    restart: unless-stopped
+
+  evebox:
+    image: jasonish/evebox:latest
+    container_name: evebox
+    command: evebox server --datastore sqlite -D /var/lib/evebox --host 0.0.0.0 /var/log/suricata/eve.json
+    ports:
+      - "${SERVER_IP:?}:${EVEBOX_PORT:-5636}:5636"
+    volumes:
+      - ${DATA_DIR:-.}/logs:/var/log/suricata:ro
+      - ${DATA_DIR:-.}/evebox:/var/lib/evebox
+    depends_on: [suricata]
+    restart: unless-stopped
