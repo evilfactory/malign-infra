@@ -27,7 +27,8 @@ services:
       - |
         sleep 30
         while true; do
-          if suricata-update && suricatasc -c reload-rules; then
+          if suricata-update && chmod 755 /var/lib/suricata/rules && suricatasc -c reload-rules; then
+            suricatasc -c ruleset-stats
             sleep 86400
           else
             echo "Update failed, retrying in 5 minutes"
