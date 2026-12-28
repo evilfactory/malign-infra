@@ -22,8 +22,14 @@ services:
     container_name: rule-updater
     init: true
     environment:
-      DISABLE_RULES: ${DISABLE_RULES:-}
-      QUIET_FOR: ${QUIET_FOR:-}
+      # Turned off for every device
+      DISABLE_RULES: |
+        SURICATA              # oddly formed traffic
+        ET CINS               # known scanners
+        2028651               # Steam
+      # Turned off for one device only: IP, then rule name or ID
+      QUIET_FOR: |
+        ${SERVER_IP:?}  ET INFO .*Discord     # Discord bot
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
