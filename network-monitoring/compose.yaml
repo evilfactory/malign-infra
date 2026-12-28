@@ -22,19 +22,13 @@ services:
     container_name: rule-updater
     init: true
     environment:
-      # Turned off for every device
-      DISABLE_RULES: |
-        SURICATA              # oddly formed traffic
-        ET CINS               # known scanners
-        2028651               # Steam
-      # Turned off for one device only: IP, then rule name or ID
-      QUIET_FOR: |
-        ${SERVER_IP:?}  ET INFO .*Discord     # Discord bot
+      DISABLE_RULES: ${DISABLE_RULES:-}
+      QUIET_FOR: ${QUIET_FOR:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         RULES=/var/lib/suricata/rules/suricata.rules
-        clean() { sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d'; }
+        clean() { tr ',' '\n' | sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d'; }
 
         printf '%s\n' "$$DISABLE_RULES" | clean \
           | sed -E '/^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
