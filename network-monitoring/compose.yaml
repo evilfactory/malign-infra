@@ -24,6 +24,7 @@ services:
     environment:
       DISABLE_RULES: ${DISABLE_RULES:-}
       QUIET_FOR: ${QUIET_FOR:-}
+      EXTRA_SOURCES: ${EXTRA_SOURCES:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -34,6 +35,14 @@ services:
           | sed -E '/^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
         echo "Rules to disable:"
         cat /tmp/disable.conf
+
+        set_sources() {
+          suricata-update update-sources
+          rm -f /var/lib/suricata/update/sources/*.yaml
+          printf '%s\n' "et/open,$$EXTRA_SOURCES" | clean | while read -r source; do
+            suricata-update enable-source "$$source" < /dev/null
+          done
+        }
 
         make_quiet_list() {
           printf '%s\n' "$$QUIET_FOR" | clean | while read -r ip name; do
@@ -49,6 +58,7 @@ services:
 
         sleep 30
         while true; do
+          set_sources
           if suricata-update --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
             suricatasc -c ruleset-stats
             sleep 86400
