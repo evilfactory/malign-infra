@@ -107,6 +107,25 @@ services:
       - ${DATA_DIR:-.}/evebox:/var/lib/evebox
     depends_on: [suricata]
     restart: unless-stopped
-
+  notifier:
+    image: alpine:3
+    container_name: notifier
+    init: true
+    environment:
+      WEBHOOK_URL: ${WEBHOOK_URL:?}
+      NOTIFY_MATCH: ${NOTIFY_MATCH:-MALWARE|TROJAN|PHISHING|EXPLOIT_KIT|ATTACK_RESPONSE|CnC}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        tail -n 0 -F /var/log/suricata/fast.log | while read -r line; do
+          name=$$(echo "$$line" | sed -E 's/^.*\[\*\*\] \[[0-9:]+\] (.*) \[\*\*\].*$$/\1/' | tr -d '"\\')
+          echo "$$name" | grep -qiE "$$NOTIFY_MATCH" || continue
+          echo "$$name"
+          wget -q -O /dev/null --header "Content-Type: application/json" --post-data "{\"content\": \"$$name\"}" "$$WEBHOOK_URL"
+          sleep 2
+        done
+    volumes:
+      - ${DATA_DIR:-.}/logs:/var/log/suricata:ro
+    restart: unless-stopped
 volumes:
   suricata-run:
