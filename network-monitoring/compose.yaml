@@ -102,7 +102,7 @@ services:
           su root root
           daily
           maxsize 1G
-          rotate 7
+          rotate ${LOG_KEEP:-90}
           missingok
           notifempty
           nocreate
