@@ -21,37 +21,53 @@ services:
     image: jasonish/suricata:latest
     container_name: rule-updater
     init: true
-    environment:
-      DISABLE_RULES: ${DISABLE_RULES:-}
-      QUIET_FOR: ${QUIET_FOR:-}
-      EXTRA_SOURCES: ${EXTRA_SOURCES:-}
+    env_file: .env
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         RULES=/var/lib/suricata/rules/suricata.rules
-        clean() { tr ',' '\n' | sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d'; }
+        cd /tmp && rm -f disable.conf modify.conf quiet.list && touch disable.conf modify.conf quiet.list
+        echo "et/open" > sources.list
 
-        printf '%s\n' "$$DISABLE_RULES" | clean \
-          | sed -E '/^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
-        echo "Rules to disable:"
-        cat /tmp/disable.conf
+        is_id() { echo "$$1" | grep -qE '^[0-9]+$$'; }
+        match() { if is_id "$$1"; then echo "$$1"; else echo "re:msg:.$$1"; fi; }
+
+        env | grep '^TWEAK_' | sort | cut -d= -f2- > tweaks.list
+        while read -r action rest; do
+          case "$$action" in
+            off)    match "$$rest" >> disable.conf ;;
+            quiet)  echo "$$rest" >> quiet.list ;;
+            source) echo "$$rest" >> sources.list ;;
+            allow)
+              domain=$$(echo "$${rest%% *}" | tr 'A-Z' 'a-z')
+              name=$${rest#* }
+              if [ "$$name" = "$$rest" ]; then name="[^\"]*\*\.$${domain##*.} "; fi
+              for kind in "dns[._]query|tls[._]sni" "http\.host"; do
+                case "$$kind" in dns*) nc=" nocase;" ;; *) nc="" ;; esac
+                not="content:!\".$$domain\"; endswith;$$nc content:!\"$$domain\"; startswith; endswith;$$nc"
+                printf '%s\n' "'$$(match "$$name")' '(($$kind);( *dotprefix;)?)' '\1 $$not'" >> modify.conf
+              done ;;
+            *) echo "IGNORED, unknown action: $$action $$rest"; continue ;;
+          esac
+          echo "Tweak: $$action $$rest"
+        done < tweaks.list
 
         set_sources() {
           suricata-update update-sources
           rm -f /var/lib/suricata/update/sources/*.yaml
-          printf '%s\n' "et/open,$$EXTRA_SOURCES" | clean | while read -r source; do
+          while read -r source; do
             suricata-update enable-source "$$source" < /dev/null
-          done
+          done < sources.list
         }
 
         make_quiet_list() {
-          printf '%s\n' "$$QUIET_FOR" | clean | while read -r ip name; do
-            if echo "$$name" | grep -qE '^[0-9]+$$'; then
+          while read -r ip name; do
+            if is_id "$$name"; then
               echo "$$name"
             else
               grep -E "^alert .*msg:\"$$name" "$$RULES" | grep -oE '[; ]sid:[0-9]+' | cut -d: -f2
             fi | sed "s/.*/suppress gen_id 1, sig_id &, track by_src, ip $$ip/"
-          done > /etc/suricata/threshold.config
+          done < quiet.list > /etc/suricata/threshold.config
           chmod 644 /etc/suricata/threshold.config
           echo "Quiet rules: $$(wc -l < /etc/suricata/threshold.config)"
         }
@@ -60,7 +76,7 @@ services:
         until suricatasc -c uptime > /dev/null 2>&1; do sleep 5; done
         while true; do
           set_sources
-          if suricata-update --no-reload --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
+          if suricata-update --no-reload --disable-conf disable.conf --modify-conf modify.conf && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
             suricatasc -c ruleset-stats
             sleep 86400
           else
