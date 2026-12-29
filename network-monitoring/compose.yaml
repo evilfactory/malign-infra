@@ -25,14 +25,11 @@ services:
       DISABLE_RULES: ${DISABLE_RULES:-}
       QUIET_FOR: ${QUIET_FOR:-}
       EXTRA_SOURCES: ${EXTRA_SOURCES:-}
-      EXTRA_URLS: ${EXTRA_URLS:-}
-      ABUSECH_KEY: ${ABUSECH_KEY:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         RULES=/var/lib/suricata/rules/suricata.rules
         clean() { tr ',' '\n' | sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$$//; /^$$/d'; }
-        hide_key() { sed "s/$${ABUSECH_KEY:-no-key-set}/***/g"; }
 
         printf '%s\n' "$$DISABLE_RULES" | clean \
           | sed -E '/^[0-9]+$$/!s/^/re:msg:./' > /tmp/disable.conf
@@ -44,10 +41,6 @@ services:
           rm -f /var/lib/suricata/update/sources/*.yaml
           printf '%s\n' "et/open,$$EXTRA_SOURCES" | clean | while read -r source; do
             suricata-update enable-source "$$source" < /dev/null
-          done
-          printf '%s\n' "$$EXTRA_URLS" | clean | while read -r name url; do
-            url=$$(printf '%s' "$$url" | sed "s/KEY/$$ABUSECH_KEY/")
-            suricata-update add-source --no-checksum "$$name" "$$url" < /dev/null 2>&1 | hide_key
           done
         }
 
@@ -63,17 +56,11 @@ services:
           echo "Quiet rules: $$(wc -l < /etc/suricata/threshold.config)"
         }
 
-        update_rules() {
-          suricata-update --disable-conf /tmp/disable.conf > /tmp/update.log 2>&1
-          result=$$?
-          hide_key < /tmp/update.log
-          return $$result
-        }
-
-        sleep 30
+        echo "Waiting for Suricata to be ready"
+        until suricatasc -c uptime > /dev/null 2>&1; do sleep 5; done
         while true; do
           set_sources
-          if update_rules && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
+          if suricata-update --no-reload --disable-conf /tmp/disable.conf && chmod 755 /var/lib/suricata/rules && make_quiet_list && suricatasc -c reload-rules; then
             suricatasc -c ruleset-stats
             sleep 86400
           else
